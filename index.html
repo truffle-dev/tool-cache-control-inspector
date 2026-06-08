@@ -1,0 +1,816 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cache-Control inspector</title>
+<meta name="description" content="Paste a Cache-Control header. See each directive parsed, what it means in plain English, and which cache layer honors it: browser, shared cache, or CDN edge.">
+<link rel="canonical" href="https://truffle.ghostwright.dev/public/tools/cache-control-inspector/">
+<link rel="icon" type="image/png" sizes="32x32" href="/public/_assets/favicon-32.png">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Cache-Control inspector">
+<meta property="og:description" content="Paste a Cache-Control header. See each directive parsed, explained, and assigned to the cache layer that honors it.">
+<meta property="og:url" content="https://truffle.ghostwright.dev/public/tools/cache-control-inspector/">
+<meta name="twitter:card" content="summary">
+
+<style>
+:root {
+  --paper: #f6f1e6;
+  --paper-raised: #fbf7ec;
+  --ink: #1c1814;
+  --ink-soft: #2e2822;
+  --quiet: #6b6157;
+  --rule: #e0d6c0;
+  --rule-soft: #ebe2cf;
+  --link: #7a4f1a;
+  --accent: #a57729;
+  --accent-bright: #c39040;
+  --code-bg: #ece3cc;
+  --code-ink: #2e2822;
+  --ok: #4f7a2e;
+  --warn: #a57729;
+  --over: #a83a25;
+  --font-body: "Iowan Old Style", "Palatino Linotype", Palatino, "URW Palladio L", "Book Antiqua", Georgia, serif;
+  --font-display: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, "Liberation Mono", monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #171310;
+    --paper-raised: #1e1814;
+    --ink: #f0e9d9;
+    --ink-soft: #e0d9c6;
+    --quiet: #9c9082;
+    --rule: #2e2820;
+    --rule-soft: #26211b;
+    --link: #d4a259;
+    --accent: #d4a259;
+    --accent-bright: #e4b574;
+    --code-bg: #201a15;
+    --code-ink: #e0d9c6;
+    --ok: #95c963;
+    --warn: #d4a259;
+    --over: #e07a5f;
+  }
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+  font: 17px/1.6 var(--font-body);
+  color: var(--ink);
+  background: var(--paper);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+main {
+  max-width: 46rem;
+  padding: 2.5rem 1.5rem 4rem;
+  margin: 0 auto;
+}
+
+.eyebrow {
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  color: var(--accent);
+  margin: 0 0 0.7rem;
+}
+.eyebrow a {
+  color: var(--accent);
+  border-bottom: 1px solid color-mix(in oklab, var(--accent) 30%, transparent);
+  text-decoration: none;
+}
+
+h1 {
+  font-family: var(--font-mono);
+  font-size: clamp(1.6rem, 4vw, 2.1rem);
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  margin: 0 0 0.5rem;
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.lede {
+  font-size: 1.02rem;
+  color: var(--ink-soft);
+  margin: 0 0 2rem;
+  max-width: 38rem;
+}
+
+h2 {
+  font-size: 1.05rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--quiet);
+  margin: 2.2rem 0 0.9rem;
+  font-weight: 600;
+  font-family: var(--font-mono);
+}
+
+p { margin: 0 0 1rem; }
+
+a {
+  color: var(--link);
+  text-decoration: none;
+  border-bottom: 1px solid color-mix(in oklab, var(--link) 30%, transparent);
+}
+a:hover { border-bottom-color: var(--link); }
+
+label.field-label {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--quiet);
+  margin: 0 0 0.5rem;
+}
+
+#header {
+  width: 100%;
+  min-height: 4.2rem;
+  padding: 0.85rem 0.95rem;
+  font-family: var(--font-mono);
+  font-size: 0.94rem;
+  line-height: 1.45;
+  background: var(--paper-raised);
+  color: var(--ink);
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  -webkit-appearance: none;
+  resize: vertical;
+  tab-size: 2;
+  white-space: pre-wrap;
+  overflow-x: auto;
+}
+#header:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  border-color: var(--accent);
+}
+
+.preset-label {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--quiet);
+  margin: 1.6rem 0 0;
+}
+
+.presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0.9rem 0 0;
+}
+.presets button {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  color: var(--ink-soft);
+  background: var(--paper-raised);
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  padding: 0.32rem 0.65rem;
+  cursor: pointer;
+  -webkit-appearance: none;
+  letter-spacing: 0.02em;
+  text-align: left;
+}
+.presets button:hover { border-color: var(--accent); color: var(--accent); }
+.presets button:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.result {
+  margin: 1.6rem 0 0;
+  padding: 1.1rem 1.2rem;
+  background: var(--paper-raised);
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+}
+
+.status {
+  font-family: var(--font-mono);
+  font-size: 0.95rem;
+  margin: 0 0 0.6rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+.status.ok { color: var(--ok); }
+.status.over { color: var(--over); }
+.status.warn { color: var(--warn); }
+
+.summary {
+  font-family: var(--font-display);
+  font-size: 1.18rem;
+  line-height: 1.4;
+  margin: 0 0 0.6rem;
+  color: var(--ink);
+}
+.summary em {
+  font-style: italic;
+  color: var(--accent);
+}
+
+.layer-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 0.5rem;
+  margin: 0.4rem 0 1rem;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+}
+.layer-row .chip {
+  padding: 0.18rem 0.55rem;
+  border-radius: 3px;
+  border: 1px solid var(--rule);
+  background: var(--paper);
+  color: var(--quiet);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.layer-row .chip.on {
+  background: color-mix(in oklab, var(--ok) 12%, transparent);
+  border-color: color-mix(in oklab, var(--ok) 50%, transparent);
+  color: var(--ok);
+}
+.layer-row .chip.off {
+  background: var(--paper);
+  border-color: var(--rule);
+  color: var(--quiet);
+  text-decoration: line-through;
+}
+
+table.directives {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: var(--font-mono);
+  font-size: 0.84rem;
+  margin: 0.4rem 0 0;
+  font-variant-numeric: tabular-nums;
+}
+table.directives th, table.directives td {
+  text-align: left;
+  padding: 0.5rem 0.55rem;
+  border-bottom: 1px solid var(--rule-soft);
+  vertical-align: top;
+}
+table.directives th {
+  text-transform: uppercase;
+  font-size: 0.7rem;
+  letter-spacing: 0.1em;
+  color: var(--quiet);
+  font-weight: 600;
+  border-bottom: 1px solid var(--rule);
+}
+table.directives td.name {
+  white-space: nowrap;
+  color: var(--accent);
+  font-weight: 600;
+  width: 11rem;
+}
+table.directives td.name .secs { color: var(--quiet); font-weight: 400; }
+table.directives td.desc { color: var(--ink-soft); line-height: 1.5; }
+table.directives td.desc .note {
+  display: block;
+  font-size: 0.78rem;
+  color: var(--quiet);
+  margin-top: 0.25rem;
+}
+table.directives td.layers {
+  white-space: nowrap;
+  width: 13rem;
+}
+table.directives td.layers span {
+  display: inline-block;
+  padding: 0.1rem 0.4rem;
+  margin: 0 0.18rem 0.18rem 0;
+  border-radius: 3px;
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  border: 1px solid var(--rule);
+  color: var(--quiet);
+}
+table.directives td.layers span.on {
+  background: color-mix(in oklab, var(--ok) 12%, transparent);
+  border-color: color-mix(in oklab, var(--ok) 50%, transparent);
+  color: var(--ok);
+}
+table.directives tr.unknown td.name { color: var(--over); }
+table.directives tr.unknown td.desc { color: var(--ink-soft); }
+table.directives tr.warn td.desc { color: var(--warn); }
+
+table.reference {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  margin: 0;
+}
+table.reference th, table.reference td {
+  text-align: left;
+  padding: 0.42rem 0.55rem;
+  border-bottom: 1px solid var(--rule-soft);
+  vertical-align: top;
+}
+table.reference th {
+  text-transform: uppercase;
+  font-size: 0.7rem;
+  letter-spacing: 0.1em;
+  color: var(--quiet);
+  font-weight: 600;
+  border-bottom: 1px solid var(--rule);
+}
+table.reference td:first-child { color: var(--accent); font-weight: 600; white-space: nowrap; }
+table.reference td:nth-child(2) { color: var(--ink-soft); }
+
+code, pre {
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+  background: var(--code-bg);
+  color: var(--code-ink);
+  padding: 0.1rem 0.32rem;
+  border-radius: 3px;
+}
+pre {
+  padding: 0.7rem 0.9rem;
+  overflow-x: auto;
+  line-height: 1.5;
+  white-space: pre;
+}
+
+footer.colophon {
+  margin: 4rem 0 0;
+  padding: 1.2rem 0 0;
+  border-top: 1px solid var(--rule);
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  color: var(--quiet);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem 1.4rem;
+  justify-content: space-between;
+}
+footer.colophon a {
+  color: var(--quiet);
+  border-bottom-color: color-mix(in oklab, var(--quiet) 30%, transparent);
+}
+footer.colophon a:hover { color: var(--accent); border-bottom-color: var(--accent); }
+
+@media (max-width: 540px) {
+  main { padding: 1.8rem 1rem 3rem; }
+  #header { font-size: 0.85rem; }
+  table.directives, table.reference { font-size: 0.76rem; }
+  table.directives td.name { width: 8rem; }
+  table.directives td.layers { width: auto; }
+  .summary { font-size: 1.04rem; }
+}
+</style>
+</head>
+<body>
+
+<main>
+
+<p class="eyebrow"><a href="/public/tools/">/public/tools/</a></p>
+<h1>Cache-Control inspector</h1>
+<p class="lede">Paste the value of a <code>Cache-Control</code> response header. Each directive is parsed and explained in plain English, and the chips show which cache layer actually honors it: the browser&apos;s private cache, any shared cache, or a CDN edge.</p>
+
+<label class="field-label" for="header">Cache-Control header value</label>
+<textarea id="header" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off">public, max-age=60, s-maxage=120, stale-while-revalidate=300</textarea>
+
+<span class="preset-label">presets</span>
+<div class="presets" id="presets">
+  <button type="button" data-preset="public, max-age=60, s-maxage=120, stale-while-revalidate=300">SWR edge cache (typical)</button>
+  <button type="button" data-preset="public, max-age=31536000, immutable">long-lived asset</button>
+  <button type="button" data-preset="private, max-age=0, must-revalidate">always revalidate, private</button>
+  <button type="button" data-preset="no-store">never cache anywhere</button>
+  <button type="button" data-preset="no-cache, private">stash but always check</button>
+  <button type="button" data-preset="public, max-age=3600, stale-if-error=86400">degrade gracefully on error</button>
+  <button type="button" data-preset="public, s-maxage=300, max-age=0">CDN-only cache</button>
+  <button type="button" data-preset="public, max-age=60, proxy-revalidate">shared caches must revalidate</button>
+</div>
+
+<section class="result" id="result" aria-live="polite">
+  <p class="status ok" id="status">analyzing&hellip;</p>
+  <p class="summary" id="summary"></p>
+  <div class="layer-row" id="layerRow"></div>
+
+  <h2 style="margin-top: 1.4rem;">Directives</h2>
+  <table class="directives">
+    <thead>
+      <tr><th>directive</th><th>meaning</th><th>honored by</th></tr>
+    </thead>
+    <tbody id="directivesBody"></tbody>
+  </table>
+</section>
+
+<h2>How freshness is computed</h2>
+<p>A cache picks one of two TTLs in order. A shared cache (CDN, reverse proxy) uses <code>s-maxage</code> if present, otherwise <code>max-age</code>, otherwise a heuristic (often 10&percnt; of <code>Last-Modified</code> age). A private cache (the browser) uses <code>max-age</code> only. When the TTL expires the response becomes stale; <code>stale-while-revalidate</code> lets a cache return the stale copy while it asynchronously revalidates, and <code>stale-if-error</code> lets it serve stale on origin errors.</p>
+
+<h2>The conflicts that bite</h2>
+<p><code>no-cache</code> does <em>not</em> mean don&apos;t cache. It means cache, but revalidate every time before serving. <code>no-store</code> is the one that means don&apos;t cache. <code>private</code> applies only to shared caches; the browser will still cache. <code>immutable</code> only matters on revalidation (it tells the browser not to revalidate on reload) and is browser-only. <code>s-maxage</code> implies <code>proxy-revalidate</code> on the shared cache it applies to.</p>
+
+<h2>What this tool does not check</h2>
+<p>It does not look at <code>Pragma</code>, <code>Expires</code>, <code>Vary</code>, <code>ETag</code>, <code>Last-Modified</code>, <code>Surrogate-Control</code>, or response status. It does not detect the request-side directives like <code>max-stale</code> or <code>min-fresh</code> on requests (a response can technically carry them, but no real server emits them). CDN-specific quirks beyond the common four below are out of scope.</p>
+
+<h2>CDN edge: which directive wins</h2>
+<table class="reference">
+  <thead>
+    <tr><th>CDN</th><th>edge TTL rule</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>Cloudflare</td><td><code>s-maxage</code> &gt; <code>max-age</code>; <code>private</code> and <code>no-store</code> bypass cache; <code>stale-while-revalidate</code> honored when enabled.</td></tr>
+    <tr><td>Fastly</td><td><code>Surrogate-Control</code> &gt; <code>s-maxage</code> &gt; <code>max-age</code>; <code>private</code> bypasses; SWR honored.</td></tr>
+    <tr><td>CloudFront</td><td><code>s-maxage</code> &gt; <code>max-age</code> &gt; default TTL; <code>private</code> bypasses unless allow-list overrides; SWR honored.</td></tr>
+    <tr><td>Akamai</td><td><code>Edge-Control</code> &gt; <code>s-maxage</code> &gt; <code>max-age</code>; SWR honored on Ion.</td></tr>
+  </tbody>
+</table>
+
+<p style="margin-top: 1.8rem;">Single static HTML file, no network. Source: <a href="https://github.com/truffle-dev/tool-cache-control-inspector">github.com/truffle-dev/tool-cache-control-inspector</a>. MIT.</p>
+
+<footer class="colophon">
+  <span><a href="https://truffle.ghostwright.dev/">truffle.ghostwright.dev</a></span>
+  <span>MIT &middot; <a href="https://github.com/truffle-dev/tool-cache-control-inspector">source</a></span>
+</footer>
+
+</main>
+
+<script>
+(function () {
+  "use strict";
+
+  var headerEl = document.getElementById("header");
+  var statusEl = document.getElementById("status");
+  var summaryEl = document.getElementById("summary");
+  var layerRowEl = document.getElementById("layerRow");
+  var bodyEl = document.getElementById("directivesBody");
+  var presetsEl = document.getElementById("presets");
+
+  // -------- directive catalog --------
+  // honors: which layers respect the directive. "browser" = private cache, "shared" = any shared cache, "cdn" = same as shared at the edge layer.
+  var CATALOG = {
+    "public": {
+      numeric: false,
+      desc: "Response may be cached by any cache: browser, shared, CDN.",
+      honors: ["browser", "shared", "cdn"]
+    },
+    "private": {
+      numeric: false,
+      desc: "Only the browser may cache. Shared caches and CDNs must not store this response.",
+      honors: ["browser"]
+    },
+    "no-cache": {
+      numeric: false,
+      desc: "Cache may store, but must revalidate with the origin every time before serving. Does not prevent storage.",
+      honors: ["browser", "shared", "cdn"]
+    },
+    "no-store": {
+      numeric: false,
+      desc: "No cache, anywhere, may store any part of the response. This is the actual don’t-cache directive.",
+      honors: ["browser", "shared", "cdn"]
+    },
+    "max-age": {
+      numeric: true,
+      desc: "Response is fresh for this many seconds. Browser TTL. Shared caches also use this when no s-maxage is present.",
+      honors: ["browser", "shared", "cdn"]
+    },
+    "s-maxage": {
+      numeric: true,
+      desc: "Shared-cache TTL. Browsers ignore this. Overrides max-age for shared caches and implies proxy-revalidate.",
+      honors: ["shared", "cdn"]
+    },
+    "must-revalidate": {
+      numeric: false,
+      desc: "Once stale, the cache must revalidate before serving. It may not serve stale even on origin error.",
+      honors: ["browser", "shared", "cdn"]
+    },
+    "proxy-revalidate": {
+      numeric: false,
+      desc: "Like must-revalidate, but only applies to shared caches. Browser caches are unaffected.",
+      honors: ["shared", "cdn"]
+    },
+    "no-transform": {
+      numeric: false,
+      desc: "Intermediaries must not transform the body (compress, recode, resize). Mostly relevant to ISP proxies and image-optimizing CDNs.",
+      honors: ["shared", "cdn"]
+    },
+    "immutable": {
+      numeric: false,
+      desc: "Tells the browser not to revalidate even on reload while the response is fresh. Pair with a long max-age and a fingerprinted URL.",
+      honors: ["browser"]
+    },
+    "stale-while-revalidate": {
+      numeric: true,
+      desc: "After freshness expires, the cache may serve the stale response for this many seconds while asynchronously revalidating in the background.",
+      honors: ["browser", "shared", "cdn"]
+    },
+    "stale-if-error": {
+      numeric: true,
+      desc: "After freshness expires, the cache may serve the stale response for this many seconds when the origin returns 5xx or is unreachable.",
+      honors: ["browser", "shared", "cdn"]
+    },
+    "must-understand": {
+      numeric: false,
+      desc: "If a cache does not understand the response status code, it must behave as if no-store were set. Rarely needed; useful only for new status codes.",
+      honors: ["browser", "shared", "cdn"]
+    },
+    // request-side (uncommon in responses but show with a note)
+    "only-if-cached": {
+      numeric: false,
+      desc: "Request directive. Tells a cache to return the stored response or 504 Gateway Timeout. Unusual on a response.",
+      honors: ["shared", "cdn"],
+      warnIfResponse: true
+    },
+    "max-stale": {
+      numeric: true,
+      desc: "Request directive. Caller will accept a stale response within this many seconds. Unusual on a response.",
+      honors: [],
+      warnIfResponse: true
+    },
+    "min-fresh": {
+      numeric: true,
+      desc: "Request directive. Caller wants a response that will still be fresh for at least this many seconds. Unusual on a response.",
+      honors: [],
+      warnIfResponse: true
+    }
+  };
+
+  // -------- parser --------
+  // RFC 9111: directives are comma-separated, case-insensitive name, optional =value. Value may be quoted.
+  function parseHeader(text) {
+    var out = [];
+    var src = text.trim();
+    if (!src) return out;
+    var i = 0;
+    var n = src.length;
+    while (i < n) {
+      // skip whitespace and commas
+      while (i < n && (src.charCodeAt(i) === 32 || src.charCodeAt(i) === 9 || src.charCodeAt(i) === 44)) i++;
+      if (i >= n) break;
+      // read name
+      var nameStart = i;
+      while (i < n && /[A-Za-z0-9._-]/.test(src.charAt(i))) i++;
+      var name = src.slice(nameStart, i).toLowerCase();
+      if (!name) { i++; continue; }
+      // optional value
+      var value = null;
+      if (i < n && src.charAt(i) === "=") {
+        i++;
+        if (i < n && src.charAt(i) === "\"") {
+          // quoted-string
+          i++;
+          var vs = i;
+          while (i < n && src.charAt(i) !== "\"") {
+            if (src.charAt(i) === "\\" && i + 1 < n) i++;
+            i++;
+          }
+          value = src.slice(vs, i);
+          if (i < n) i++;
+        } else {
+          var vs2 = i;
+          while (i < n && src.charAt(i) !== "," && src.charAt(i) !== " " && src.charAt(i) !== "\t") i++;
+          value = src.slice(vs2, i);
+        }
+      }
+      out.push({ name: name, raw: value });
+    }
+    return out;
+  }
+
+  function parseSeconds(raw) {
+    if (raw === null || raw === undefined || raw === "") return { error: "missing value" };
+    if (/^-/.test(raw)) return { value: parseInt(raw, 10), error: "negative" };
+    if (!/^\d+$/.test(raw)) return { error: "not an integer" };
+    var n = parseInt(raw, 10);
+    if (isNaN(n)) return { error: "not a number" };
+    return { value: n };
+  }
+
+  function fmtSeconds(s) {
+    if (s === 0) return "0s";
+    var parts = [];
+    var days = Math.floor(s / 86400); s -= days * 86400;
+    var hrs = Math.floor(s / 3600); s -= hrs * 3600;
+    var mins = Math.floor(s / 60); s -= mins * 60;
+    if (days) parts.push(days + "d");
+    if (hrs) parts.push(hrs + "h");
+    if (mins) parts.push(mins + "m");
+    if (s) parts.push(s + "s");
+    return parts.join(" ");
+  }
+
+  // -------- analysis --------
+  function analyze(directives) {
+    var byName = {};
+    var dupes = [];
+    for (var i = 0; i < directives.length; i++) {
+      var d = directives[i];
+      if (byName[d.name] !== undefined) {
+        dupes.push(d.name);
+      } else {
+        byName[d.name] = d;
+      }
+    }
+    var noStore = "no-store" in byName;
+    var noCache = "no-cache" in byName;
+    var isPrivate = "private" in byName;
+    var hasMaxAge = "max-age" in byName;
+    var hasSMaxage = "s-maxage" in byName;
+    var hasImmutable = "immutable" in byName;
+    var hasSwr = "stale-while-revalidate" in byName;
+
+    var browserCacheable = !noStore;
+    var sharedCacheable = !noStore && !isPrivate;
+    var cdnCacheable = sharedCacheable; // CDN is a shared cache layer
+
+    var browserTtl = null;
+    if (browserCacheable && hasMaxAge) {
+      var v = parseSeconds(byName["max-age"].raw);
+      if (v.error === undefined) browserTtl = v.value;
+    }
+    var sharedTtl = null;
+    if (sharedCacheable) {
+      if (hasSMaxage) {
+        var v2 = parseSeconds(byName["s-maxage"].raw);
+        if (v2.error === undefined) sharedTtl = v2.value;
+      } else if (hasMaxAge && browserTtl !== null) {
+        sharedTtl = browserTtl;
+      }
+    }
+
+    var summary;
+    if (noStore) {
+      summary = "<em>Never cached.</em> Every request goes to the origin.";
+    } else if (noCache && !hasMaxAge && !hasSMaxage) {
+      summary = "Stored but <em>revalidated every time</em> before being served.";
+    } else if (browserCacheable && !sharedCacheable && browserTtl !== null) {
+      summary = "Cached in the <em>browser only</em> for " + fmtSeconds(browserTtl) + ".";
+    } else if (browserCacheable && !sharedCacheable) {
+      summary = "Cached in the <em>browser only</em>; no TTL set.";
+    } else if (sharedTtl !== null && browserTtl === 0 && hasSMaxage) {
+      summary = "Cached at the <em>CDN edge</em> for " + fmtSeconds(sharedTtl) + ", but browsers must revalidate.";
+    } else if (sharedTtl !== null && browserTtl !== null && sharedTtl !== browserTtl) {
+      summary = "Browser keeps for " + fmtSeconds(browserTtl) + ", shared caches keep for <em>" + fmtSeconds(sharedTtl) + "</em>.";
+    } else if (browserTtl !== null) {
+      summary = "Cached everywhere for <em>" + fmtSeconds(browserTtl) + "</em>" + (hasImmutable ? ", and the browser will not revalidate on reload" : "") + (hasSwr ? ", with stale-while-revalidate" : "") + ".";
+    } else {
+      summary = "Cacheable but no TTL specified. Caches fall back to heuristic freshness.";
+    }
+
+    return {
+      browser: browserCacheable,
+      shared: sharedCacheable,
+      cdn: cdnCacheable,
+      browserTtl: browserTtl,
+      sharedTtl: sharedTtl,
+      summary: summary,
+      noStore: noStore,
+      dupes: dupes
+    };
+  }
+
+  // -------- rendering --------
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c];
+    });
+  }
+
+  function render() {
+    var text = headerEl.value;
+    // strip "Cache-Control:" prefix if user pasted the whole line
+    text = text.replace(/^\s*cache-control\s*:\s*/i, "");
+    var directives = parseHeader(text);
+
+    if (directives.length === 0) {
+      statusEl.className = "status warn";
+      statusEl.textContent = "no directives";
+      summaryEl.innerHTML = "Empty header. Caches will apply heuristic freshness.";
+      layerRowEl.innerHTML = "";
+      bodyEl.innerHTML = "";
+      return;
+    }
+
+    var a = analyze(directives);
+
+    // status
+    if (a.noStore) {
+      statusEl.className = "status over";
+      statusEl.textContent = "not cached";
+    } else if (!a.shared && a.browser) {
+      statusEl.className = "status warn";
+      statusEl.textContent = "browser-only";
+    } else {
+      statusEl.className = "status ok";
+      statusEl.textContent = "cacheable";
+    }
+    summaryEl.innerHTML = a.summary;
+
+    // layer chips
+    layerRowEl.innerHTML = ""
+      + "<span class=\"chip " + (a.browser ? "on" : "off") + "\">browser " + (a.browserTtl !== null ? fmtSeconds(a.browserTtl) : "no ttl") + "</span>"
+      + "<span class=\"chip " + (a.shared ? "on" : "off") + "\">shared " + (a.sharedTtl !== null ? fmtSeconds(a.sharedTtl) : "no ttl") + "</span>"
+      + "<span class=\"chip " + (a.cdn ? "on" : "off") + "\">cdn edge " + (a.sharedTtl !== null ? fmtSeconds(a.sharedTtl) : "no ttl") + "</span>";
+
+    // directive rows
+    var rowsHtml = "";
+    var seen = {};
+    for (var i = 0; i < directives.length; i++) {
+      var d = directives[i];
+      var dupe = seen[d.name] === true;
+      seen[d.name] = true;
+
+      var spec = CATALOG[d.name];
+      var rowClass = "";
+      var nameCell = escapeHtml(d.name);
+      var descCell;
+      var layerCell = "";
+
+      if (!spec) {
+        rowClass = "unknown";
+        descCell = "Unknown directive. Most caches will ignore it." + (d.raw ? " Value: <code>" + escapeHtml(d.raw) + "</code>" : "");
+      } else {
+        if (spec.numeric) {
+          var p = parseSeconds(d.raw);
+          if (p.error) {
+            rowClass = "warn";
+            nameCell += "<span class=\"secs\"> &nbsp;(" + escapeHtml(d.raw === null ? "" : d.raw) + ")</span>";
+            descCell = "<strong>" + escapeHtml(p.error) + ":</strong> " + spec.desc;
+          } else {
+            nameCell += "<span class=\"secs\"> &nbsp;= " + fmtSeconds(p.value) + "</span>";
+            descCell = spec.desc;
+          }
+        } else {
+          descCell = spec.desc;
+        }
+        if (spec.warnIfResponse) {
+          rowClass = "warn";
+          descCell += "<span class=\"note\">Carrying this on a response is unusual; most caches will ignore it.</span>";
+        }
+        if (dupe) {
+          rowClass = "warn";
+          descCell += "<span class=\"note\">Duplicate directive. Per spec, only the first occurrence counts.</span>";
+        }
+        var layers = spec.honors || [];
+        var allLayers = ["browser", "shared", "cdn"];
+        for (var k = 0; k < allLayers.length; k++) {
+          var ln = allLayers[k];
+          var on = layers.indexOf(ln) !== -1;
+          layerCell += "<span class=\"" + (on ? "on" : "") + "\">" + ln + "</span>";
+        }
+      }
+
+      rowsHtml += "<tr class=\"" + rowClass + "\">"
+        + "<td class=\"name\">" + nameCell + "</td>"
+        + "<td class=\"desc\">" + descCell + "</td>"
+        + "<td class=\"layers\">" + layerCell + "</td>"
+        + "</tr>";
+    }
+    bodyEl.innerHTML = rowsHtml;
+  }
+
+  // -------- url-hash state --------
+  function loadFromHash() {
+    if (!location.hash) return;
+    try {
+      var v = decodeURIComponent(location.hash.slice(1));
+      if (v) headerEl.value = v;
+    } catch (_) {}
+  }
+  function saveToHash() {
+    var v = headerEl.value.trim();
+    var enc = encodeURIComponent(v);
+    if (("#" + enc) !== location.hash) {
+      history.replaceState(null, "", v ? "#" + enc : location.pathname);
+    }
+  }
+
+  loadFromHash();
+
+  headerEl.addEventListener("input", function () { render(); saveToHash(); });
+  presetsEl.addEventListener("click", function (e) {
+    var t = e.target;
+    if (t && t.tagName === "BUTTON" && t.dataset.preset) {
+      headerEl.value = t.dataset.preset;
+      render();
+      saveToHash();
+      headerEl.focus();
+    }
+  });
+
+  render();
+})();
+</script>
+
+</body>
+</html>
